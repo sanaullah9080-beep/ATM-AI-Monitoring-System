@@ -33,3 +33,10 @@ def register_branch(data, db: Session):
     except IntegrityError:
         db.rollback()
         raise
+
+
+def get_all_branches(db: Session):
+
+    branches = db.query(Branch).all()
+
+    return branches
