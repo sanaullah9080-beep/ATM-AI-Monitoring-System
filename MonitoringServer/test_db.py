@@ -7,3 +7,4 @@ try:
 except Exception as error:
     print("DATABASE CONNECTION FAILED")
     print(type(error).__name__, str(error))
+    raise SystemExit(1)

@@ -3,9 +3,13 @@ from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
 from models.branch import Branch
+from schemas.branch_schema import BranchCreateSchema
 
 
-def register_branch(data, db: Session):
+def register_branch(
+    data: BranchCreateSchema,
+    db: Session
+) -> Branch | None:
 
     # Check whether branch code already exists
     existing_branch = db.query(Branch).filter(
@@ -32,6 +36,13 @@ def register_branch(data, db: Session):
 
     except IntegrityError:
         db.rollback()
+        existing_branch = db.query(Branch).filter(
+            Branch.branch_code == data.branch_code
+        ).first()
+
+        if existing_branch:
+            return None
+
         raise
 
 

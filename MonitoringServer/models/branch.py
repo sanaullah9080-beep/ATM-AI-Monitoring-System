@@ -16,7 +16,7 @@ class Branch(Base):
     )
 
     branch_code = Column(
-        String(30),
+        String(20),
         unique=True,
         nullable=False
     )
@@ -27,7 +27,7 @@ class Branch(Base):
     )
 
     city = Column(
-        String(100),
+        String(60),
         nullable=False
     )
 
@@ -38,5 +38,6 @@ class Branch(Base):
 
     created_at = Column(
         DateTime,
+        nullable=False,
         server_default=func.current_timestamp()
     )

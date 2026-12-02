@@ -1,4 +1,6 @@
 
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -13,6 +15,7 @@ from services.branch_service import (
 )
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 # POST: Register a new branch
@@ -27,23 +30,20 @@ def create_branch(
 ):
     try:
         branch = register_branch(branch_data, db)
-
-        if branch is None:
-            raise HTTPException(
-                status_code=409,
-                detail="Branch code already exists"
-            )
-
-        return branch
-
-    except HTTPException:
-        raise
-
-    except Exception:
+    except Exception as error:
+        logger.exception("Unexpected error registering branch")
         raise HTTPException(
-            status_code=500,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Unable to register branch"
+        ) from error
+
+    if branch is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Branch code already exists"
         )
+
+    return branch
 
 
 # GET: Retrieve all branches

@@ -2,37 +2,8 @@
 from fastapi import FastAPI
 
 from functions import calculater
-
-app = FastAPI(
-    title="AI Monitoring System",
-    description="API for ATM monitoring, status tracking, and incident management.",
-    version="1.0.0"
-)
-
-
-@app.get("/")
-def home():
-    
-    return {
-        "message": "AI Monitoring System API is running",
-        "status": "success"
-    }
-
-@app.get("/calculater")
-def get_calculater():
-    return calculater()
-
-@app.get("/health")
-def health_check():
-    return {
-        "status": "healthy"
-    }
-
-
-from fastapi import FastAPI
-
+from routes.atm_routes import router as atm_router
 from routes.branch_routes import router as branch_router
-
 
 app = FastAPI(
     title="ATM AI Monitoring System",
@@ -40,11 +11,16 @@ app = FastAPI(
     version="1.0.0"
 )
 
-
 app.include_router(
     branch_router,
     prefix="/api/branches",
     tags=["Branch Management"]
+)
+
+app.include_router(
+    atm_router,
+    prefix="/api/atms",
+    tags=["ATM Management"]
 )
 
 
@@ -53,5 +29,12 @@ def home():
     return {
         "message": "ATM Monitoring Server is running"
     }
-    
-    
+
+
+
+
+@app.get("/health")
+def health_check():
+    return {
+        "status": "healthy"
+    }
