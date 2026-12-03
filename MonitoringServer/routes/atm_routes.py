@@ -3,7 +3,9 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
+from auth_dependencies import get_authenticated_user, require_ceo_user
 from database import get_db
+from models.user import User
 from schemas.atm_schema import (
     ATMCreateSchema,
     ATMResponseSchema,
@@ -14,6 +16,7 @@ from services.atm_service import (
     ATMNotFoundError,
     BranchNotFoundError,
     DuplicateATMCodeError,
+    InvalidComponentIDsError,
     delete_atm,
     get_atm_by_id,
     get_all_atms,
@@ -40,6 +43,7 @@ logger = logging.getLogger(__name__)
 def create_atm(
     atm_data: ATMCreateSchema,
     db: Session = Depends(get_db),
+    _ceo_user: User = Depends(require_ceo_user),
 ):
     try:
         return register_atm(atm_data, db)
@@ -52,6 +56,11 @@ def create_atm(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="ATM code already exists",
+        ) from error
+    except InvalidComponentIDsError as error:
+        raise HTTPException(
+            status_code=422,
+            detail=str(error),
         ) from error
     except Exception as error:
         logger.exception("Unexpected error registering ATM")
@@ -73,9 +82,10 @@ def create_atm(
 )
 def read_all_atms(
     db: Session = Depends(get_db),
+    user: User = Depends(get_authenticated_user),
 ):
     try:
-        return get_all_atms(db)
+        return get_all_atms(db, user)
     except Exception as error:
         logger.exception("Unexpected error retrieving ATMs")
         raise HTTPException(
@@ -98,9 +108,10 @@ def read_all_atms(
 def read_atm(
     atm_id: int,
     db: Session = Depends(get_db),
+    user: User = Depends(get_authenticated_user),
 ):
     try:
-        return get_atm_by_id(atm_id, db)
+        return get_atm_by_id(atm_id, db, user)
     except ATMNotFoundError as error:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -136,6 +147,7 @@ def update_atm_endpoint(
     atm_id: int,
     atm_data: ATMUpdateSchema,
     db: Session = Depends(get_db),
+    _ceo_user: User = Depends(require_ceo_user),
 ):
     try:
         return update_atm(atm_id, atm_data, db)
@@ -179,6 +191,7 @@ def update_atm_endpoint(
 def delete_atm_endpoint(
     atm_id: int,
     db: Session = Depends(get_db),
+    _ceo_user: User = Depends(require_ceo_user),
 ) -> Response:
     try:
         delete_atm(atm_id, db)

@@ -1,8 +1,11 @@
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy import false
 from sqlalchemy.orm import Session
 
 from models.atm import ATM
 from models.branch import Branch
+from models.component import ATMComponentStatus, Component
+from models.user import User
 from schemas.atm_schema import ATMCreateSchema, ATMUpdateSchema
 
 
@@ -22,6 +25,12 @@ class ATMDeletionConflictError(Exception):
     pass
 
 
+class InvalidComponentIDsError(Exception):
+    def __init__(self, component_ids: list[int]):
+        self.component_ids = component_ids
+        super().__init__(f"Unknown component IDs: {component_ids}")
+
+
 def register_atm(data: ATMCreateSchema, db: Session) -> ATM:
     branch = db.query(Branch).filter(
         Branch.branch_id == data.branch_id
@@ -35,6 +44,19 @@ def register_atm(data: ATMCreateSchema, db: Session) -> ATM:
     if existing_atm is not None:
         raise DuplicateATMCodeError
 
+    if data.component_ids:
+        existing_component_ids = {
+            component_id
+            for (component_id,) in db.query(Component.component_id).filter(
+                Component.component_id.in_(data.component_ids)
+            ).all()
+        }
+        missing_component_ids = sorted(
+            set(data.component_ids) - existing_component_ids
+        )
+        if missing_component_ids:
+            raise InvalidComponentIDsError(missing_component_ids)
+
     new_atm = ATM(
         branch_id=data.branch_id,
         atm_code=data.atm_code,
@@ -42,8 +64,17 @@ def register_atm(data: ATMCreateSchema, db: Session) -> ATM:
 
     try:
         db.add(new_atm)
-        db.commit()
+        db.flush()
+        for component_id in data.component_ids:
+            db.add(
+                ATMComponentStatus(
+                    atm_id=new_atm.atm_id,
+                    component_id=component_id,
+                    status="UNKNOWN",
+                )
+            )
         db.refresh(new_atm)
+        db.commit()
     except IntegrityError as error:
         db.rollback()
 
@@ -60,16 +91,31 @@ def register_atm(data: ATMCreateSchema, db: Session) -> ATM:
             raise BranchNotFoundError from error
 
         raise
+    except Exception:
+        db.rollback()
+        raise
 
     return new_atm
 
 
-def get_all_atms(db: Session) -> list[ATM]:
-    return db.query(ATM).order_by(ATM.atm_id.asc()).all()
+def get_all_atms(db: Session, user: User) -> list[ATM]:
+    query = db.query(ATM)
+    if user.role == "MANAGER":
+        if user.branch_id is None:
+            query = query.filter(false())
+        else:
+            query = query.filter(ATM.branch_id == user.branch_id)
+    return query.order_by(ATM.atm_id.asc()).all()
 
 
-def get_atm_by_id(atm_id: int, db: Session) -> ATM:
-    atm = db.query(ATM).filter(ATM.atm_id == atm_id).first()
+def get_atm_by_id(atm_id: int, db: Session, user: User) -> ATM:
+    query = db.query(ATM).filter(ATM.atm_id == atm_id)
+    if user.role == "MANAGER":
+        if user.branch_id is None:
+            raise ATMNotFoundError
+        query = query.filter(ATM.branch_id == user.branch_id)
+
+    atm = query.first()
     if atm is None:
         raise ATMNotFoundError
     return atm
